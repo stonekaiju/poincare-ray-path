@@ -247,7 +247,6 @@
         if (!isDragging) return;
         yaw += (e.clientX - prevX) * 0.008;
         pitch += (e.clientY - prevY) * 0.008;
-        pitch = Math.max(-1.45, Math.min(1.45, pitch));
         updateCamera();
         prevX = e.clientX; prevY = e.clientY;
       });
