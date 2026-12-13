@@ -32,7 +32,7 @@
     Dodecahedron with opposite faces identified by a 36° twist.<br>
     Segments are colored yellow→orange→red→dark blue by order and self-glow.<br>
     Each segment is a thin triangular prism with edge lines so the 36° twist is visible.
-    <strong>Controls:</strong> drag to orbit, sliders for direction and segments.
+    <strong>Controls:</strong> drag to orbit (free look), sliders for direction and segments.
   </div>
   <div id="controls">
     <label>θ (azimuth): <input type="range" id="theta" min="0" max="360" value="30"></label>
@@ -244,8 +244,8 @@
       window.addEventListener('pointerup', () => { isDragging = false; });
       window.addEventListener('pointermove', e => {
         if (!isDragging) return;
-        yaw -= (e.clientX - prevX) * 0.008;
-        pitch = Math.max(-1.1, Math.min(1.1, pitch - (e.clientY - prevY) * 0.008));
+        yaw += (e.clientX - prevX) * 0.008;
+        pitch += (e.clientY - prevY) * 0.008;
         updateCamera();
         prevX = e.clientX; prevY = e.clientY;
       });
