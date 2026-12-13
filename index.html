@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Poincaré Ray Path</title>
+  <style>
+    body { margin: 0; overflow: hidden; background: #0a0a12; color: #eee; font-family: system-ui, sans-serif; touch-action: none; }
+    #info {
+      position: absolute; top: 10px; left: 10px; max-width: 420px;
+      background: rgba(0,0,0,0.75); padding: 12px 16px; border-radius: 8px;
+      font-size: 13px; line-height: 1.45; z-index: 10;
+    }
+    #info.minimized { display: none; }
+    #info h1 { margin: 0 0 6px 0; font-size: 16px; color: #a0e0ff; }
+    #toggle { position: absolute; top: 10px; right: 10px; background: rgba(0,0,0,0.6); color: #a0e0ff; border: none; border-radius: 4px; padding: 4px 8px; cursor: pointer; z-index: 11; font-size: 12px; }
+    #controls {
+      position: absolute; bottom: 20px; left: 10px; background: rgba(0,0,0,0.7);
+      padding: 12px; border-radius: 8px; z-index: 10; font-size: 13px;
+    }
+    #controls label { display: block; margin: 4px 0; }
+    #controls input[type="range"] { width: 160px; }
+    #status { position: absolute; bottom: 10px; right: 10px; color: #aaa; font-size: 12px; pointer-events: none; z-index: 10; }
+    canvas { display: block; }
+  </style>
+</head>
+<body>
+  <button id="toggle">Hide info</button>
+  <div id="info">
+    <h1>Poincaré Ray Path</h1>
+    Single ray geodesic in the Poincaré homology sphere.<br>
+    Dodecahedron with opposite faces identified by a 36° twist.<br>
+    The path is drawn as separate segments inside the dodecahedron. Each portal crossing applies the 36° rotation to position and direction.<br>
+    <strong>Controls:</strong> drag to orbit, sliders for direction and segments.
+  </div>
+  <div id="controls">
+    <label>θ (azimuth): <input type="range" id="theta" min="0" max="360" value="30"></label>
+    <label>φ (elevation): <input type="range" id="phi" min="-60" max="60" value="15"></label>
+    <label>Segments: <input type="range" id="segs" min="2" max="12" value="6"></label>
+  </div>
+  <div id="status">Ready</div>
+
+  <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+  <script>
+    const statusEl = document.getElementById('status');
+    function setStatus(msg) { statusEl.textContent = msg; }
+
+    try {
+      if (typeof THREE === 'undefined') throw new Error('THREE failed to load');
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x0a0a12);
+
+      const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.01, 100);
+      camera.position.set(4.2, 2.8, 4.8);
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      document.body.appendChild(renderer.domElement);
+
+      scene.add(new THREE.AmbientLight(0x404060));
+      const dirLight = new THREE.DirectionalLight(0xffffff, 0.7);
+      dirLight.position.set(2, 3, 2);
+      scene.add(dirLight);
+
+      const dodecaGeo = new THREE.DodecahedronGeometry(1.8, 0);
+      const edges = new THREE.EdgesGeometry(dodecaGeo);
+      const wire = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0xaaccff }));
+      scene.add(wire);
+
+      const posAttr = dodecaGeo.attributes.position;
+      const index = dodecaGeo.index;
+      const faceGroups = [];
+
+      const processTri = (va, vb, vc) => {
+        const n = new THREE.Vector3().crossVectors(vb.clone().sub(va), vc.clone().sub(va)).normalize();
+        let found = false;
+        for (const g of faceGroups) {
+          if (g.normal.dot(n) > 0.999) {
+            g.verts.push(va, vb, vc);
+            found = true;
+            break;
+          }
+        }
+        if (!found) faceGroups.push({ normal: n.clone(), verts: [va, vb, vc] });
+      };
+
+      if (index) {
+        for (let i = 0; i < index.count; i += 3) {
+          const a = index.getX(i), b = index.getX(i+1), c = index.getX(i+2);
+          processTri(
+            new THREE.Vector3().fromBufferAttribute(posAttr, a),
+            new THREE.Vector3().fromBufferAttribute(posAttr, b),
+            new THREE.Vector3().fromBufferAttribute(posAttr, c)
+          );
+        }
+      }
+
+      faceGroups.forEach(g => {
+        const sum = new THREE.Vector3();
+        g.verts.forEach(v => sum.add(v));
+        g.center = sum.multiplyScalar(1 / g.verts.length);
+      });
+
+      const pairs = [];
+      const used = new Set();
+      for (let i = 0; i < faceGroups.length; i++) {
+        if (used.has(i)) continue;
+        for (let j = i + 1; j < faceGroups.length; j++) {
+          if (used.has(j)) continue;
+          if (faceGroups[i].normal.dot(faceGroups[j].normal) < -0.999) {
+            pairs.push([i, j]);
+            used.add(i); used.add(j);
+            break;
+          }
+        }
+      }
+
+      const pathGroup = new THREE.Group();
+      scene.add(pathGroup);
+      const pathMat = new THREE.LineBasicMaterial({ color: 0xffdd66 });
+      const bounceGroup = new THREE.Group();
+      scene.add(bounceGroup);
+      const bounceMat = new THREE.MeshStandardMaterial({ color: 0xff8844 });
+
+      function computePath(thetaDeg, phiDeg, maxSegs) {
+        pathGroup.clear();
+        bounceGroup.clear();
+
+        const theta = thetaDeg * Math.PI / 180;
+        const phi = phiDeg * Math.PI / 180;
+        let dir = new THREE.Vector3(
+          Math.cos(phi) * Math.sin(theta),
+          Math.sin(phi),
+          Math.cos(phi) * Math.cos(theta)
+        ).normalize();
+
+        let pos = new THREE.Vector3(0, 0, 0);
+
+        for (let s = 0; s < maxSegs; s++) {
+          const segmentStart = pos.clone();
+
+          let tMin = Infinity;
+          let hitFace = -1;
+
+          faceGroups.forEach((face, fi) => {
+            const denom = dir.dot(face.normal);
+            if (Math.abs(denom) < 1e-5) return;
+            const t = face.center.clone().sub(pos).dot(face.normal) / denom;
+            if (t > 1e-4 && t < tMin) {
+              tMin = t;
+              hitFace = fi;
+            }
+          });
+
+          if (tMin === Infinity || hitFace < 0) break;
+
+          const hitPos = pos.clone().addScaledVector(dir, tMin);
+
+          const segGeo = new THREE.BufferGeometry().setFromPoints([segmentStart, hitPos]);
+          pathGroup.add(new THREE.Line(segGeo, pathMat));
+
+          const marker = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), bounceMat);
+          marker.position.copy(hitPos);
+          bounceGroup.add(marker);
+
+          const pair = pairs.find(p => p[0] === hitFace || p[1] === hitFace);
+          if (!pair) break;
+          const opp = pair[0] === hitFace ? pair[1] : pair[0];
+          const oppFace = faceGroups[opp];
+          const n = faceGroups[hitFace].normal;
+
+          let mapped = hitPos.clone().multiplyScalar(-1);
+          const twist = new THREE.Quaternion().setFromAxisAngle(n, -Math.PI / 5);
+          mapped.applyQuaternion(twist);
+          mapped = oppFace.center.clone().add(mapped.sub(oppFace.center).normalize().multiplyScalar(0.02));
+
+          dir.applyQuaternion(twist);
+
+          pos = mapped;
+        }
+      }
+
+      let isDragging = false, prevX = 0, prevY = 0, yaw = 0.7, pitch = 0.35;
+      function updateCamera() {
+        const dist = 6.5;
+        camera.position.set(
+          dist * Math.sin(yaw) * Math.cos(pitch),
+          dist * Math.sin(pitch),
+          dist * Math.cos(yaw) * Math.cos(pitch)
+        );
+        camera.lookAt(0, 0, 0);
+      }
+      updateCamera();
+
+      renderer.domElement.addEventListener('pointerdown', e => { isDragging = true; prevX = e.clientX; prevY = e.clientY; });
+      window.addEventListener('pointerup', () => { isDragging = false; });
+      window.addEventListener('pointermove', e => {
+        if (!isDragging) return;
+        yaw -= (e.clientX - prevX) * 0.008;
+        pitch = Math.max(-1.1, Math.min(1.1, pitch - (e.clientY - prevY) * 0.008));
+        updateCamera();
+        prevX = e.clientX; prevY = e.clientY;
+      });
+
+      const thetaSlider = document.getElementById('theta');
+      const phiSlider = document.getElementById('phi');
+      const segsSlider = document.getElementById('segs');
+
+      function update() {
+        computePath(parseFloat(thetaSlider.value), parseFloat(phiSlider.value), parseInt(segsSlider.value));
+        setStatus(`θ=${thetaSlider.value}°  φ=${phiSlider.value}°  segments=${segsSlider.value}`);
+      }
+      thetaSlider.addEventListener('input', update);
+      phiSlider.addEventListener('input', update);
+      segsSlider.addEventListener('input', update);
+
+      document.getElementById('toggle').addEventListener('click', () => {
+        const info = document.getElementById('info');
+        info.classList.toggle('minimized');
+        document.getElementById('toggle').textContent = info.classList.contains('minimized') ? 'Show info' : 'Hide info';
+      });
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      update();
+      setTimeout(update, 80);
+
+      function animate() {
+        requestAnimationFrame(animate);
+        renderer.render(scene, camera);
+      }
+      animate();
+
+    } catch (err) {
+      setStatus('Error: ' + err.message);
+      console.error(err);
+    }
+  </script>
+</body>
+</html>
