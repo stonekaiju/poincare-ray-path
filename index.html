@@ -30,7 +30,8 @@
     <h1>Poincaré Ray Path</h1>
     Single ray geodesic in the Poincaré homology sphere.<br>
     Dodecahedron with opposite faces identified by a 36° twist.<br>
-    The path is drawn as separate segments inside the dodecahedron. Each portal crossing applies the 36° rotation to position and direction.<br>
+    Segments are colored yellow→orange→red→dark blue by order.<br>
+    Each segment is a thin triangular prism so the 36° twist is visible as a rotation of the cross-section.
     <strong>Controls:</strong> drag to orbit, sliders for direction and segments.
   </div>
   <div id="controls">
@@ -69,13 +70,10 @@
       const wire = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0xaaccff }));
       scene.add(wire);
 
-      // Robust face extraction for DodecahedronGeometry
       const faceGroups = [];
       const positions = dodecaGeo.attributes.position.array;
       const indexArr = dodecaGeo.index ? dodecaGeo.index.array : null;
-
       const getVertex = (i) => new THREE.Vector3(positions[i*3], positions[i*3+1], positions[i*3+2]);
-
       const triCount = indexArr ? indexArr.length / 3 : positions.length / 9;
       for (let t = 0; t < triCount; t++) {
         let ia, ib, ic;
@@ -87,7 +85,6 @@
         const va = getVertex(ia), vb = getVertex(ib), vc = getVertex(ic);
         const n = new THREE.Vector3().crossVectors(vb.clone().sub(va), vc.clone().sub(va)).normalize();
         if (n.lengthSq() < 1e-6) continue;
-
         let found = false;
         for (const g of faceGroups) {
           if (g.normal.dot(n) > 0.995) {
@@ -96,11 +93,8 @@
             break;
           }
         }
-        if (!found) {
-          faceGroups.push({ normal: n.clone(), verts: [va, vb, vc] });
-        }
+        if (!found) faceGroups.push({ normal: n.clone(), verts: [va, vb, vc] });
       }
-
       faceGroups.forEach(g => {
         const sum = new THREE.Vector3();
         g.verts.forEach(v => sum.add(v));
@@ -123,10 +117,48 @@
 
       const pathGroup = new THREE.Group();
       scene.add(pathGroup);
-      const pathMat = new THREE.LineBasicMaterial({ color: 0xffee66, linewidth: 3 });
       const bounceGroup = new THREE.Group();
       scene.add(bounceGroup);
       const bounceMat = new THREE.MeshStandardMaterial({ color: 0xff8844 });
+
+      function heatColor(t) {
+        const colors = [
+          new THREE.Color(0xffee44),
+          new THREE.Color(0xffaa33),
+          new THREE.Color(0xff4422),
+          new THREE.Color(0x4422aa),
+          new THREE.Color(0x2244aa)
+        ];
+        const idx = t * (colors.length - 1);
+        const i0 = Math.floor(idx);
+        const i1 = Math.min(i0 + 1, colors.length - 1);
+        const f = idx - i0;
+        return colors[i0].clone().lerp(colors[i1], f);
+      }
+
+      function addTriangularSegment(start, end, color, side) {
+        const dir = end.clone().sub(start);
+        const len = dir.length();
+        if (len < 1e-4) return;
+        dir.normalize();
+
+        let right = new THREE.Vector3().crossVectors(dir, side).normalize();
+        if (right.lengthSq() < 1e-4) right = new THREE.Vector3(1, 0, 0);
+        const up = new THREE.Vector3().crossVectors(right, dir).normalize();
+
+        const geo = new THREE.CylinderGeometry(0.045, 0.045, len, 3, 1, false);
+        geo.rotateX(Math.PI / 2);
+        const mat = new THREE.MeshStandardMaterial({ color: color, roughness: 0.4 });
+        const mesh = new THREE.Mesh(geo, mat);
+
+        const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
+        mesh.quaternion.copy(quat);
+        const sideInLocal = side.clone().applyQuaternion(quat.clone().invert());
+        mesh.rotateZ(Math.atan2(sideInLocal.x, sideInLocal.y));
+
+        mesh.position.copy(start).add(end).multiplyScalar(0.5);
+        pathGroup.add(mesh);
+      }
 
       function computePath(thetaDeg, phiDeg, maxSegs) {
         pathGroup.clear();
@@ -139,6 +171,10 @@
           Math.sin(phi),
           Math.cos(phi) * Math.cos(theta)
         ).normalize();
+
+        let side = new THREE.Vector3(0, 1, 0);
+        if (Math.abs(dir.dot(side)) > 0.95) side = new THREE.Vector3(1, 0, 0);
+        side.crossVectors(dir, side).cross(dir).normalize();
 
         let pos = new THREE.Vector3(0, 0, 0);
 
@@ -162,10 +198,10 @@
 
           const hitPos = pos.clone().addScaledVector(dir, tMin);
 
-          const segGeo = new THREE.BufferGeometry().setFromPoints([segmentStart, hitPos]);
-          pathGroup.add(new THREE.Line(segGeo, pathMat));
+          const color = heatColor(s / Math.max(1, maxSegs - 1));
+          addTriangularSegment(segmentStart, hitPos, color, side);
 
-          const marker = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), bounceMat);
+          const marker = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), bounceMat);
           marker.position.copy(hitPos);
           bounceGroup.add(marker);
 
@@ -181,6 +217,7 @@
           mapped = oppFace.center.clone().add(mapped.sub(oppFace.center).normalize().multiplyScalar(0.02));
 
           dir.applyQuaternion(twist);
+          side.applyQuaternion(twist);
 
           pos = mapped;
         }
