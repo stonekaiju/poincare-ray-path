@@ -32,6 +32,7 @@
     Dodecahedron with opposite faces identified by a 36° twist.<br>
     Segments are colored yellow→orange→red→dark blue by order and self-glow.<br>
     Each segment is a thin triangular prism with edge lines so the 36° twist is visible.
+    Path animates outward segment by segment.
     <strong>Controls:</strong> drag to orbit (free look), sliders for direction and segments.
   </div>
   <div id="controls">
@@ -246,6 +247,7 @@
         if (!isDragging) return;
         yaw += (e.clientX - prevX) * 0.008;
         pitch += (e.clientY - prevY) * 0.008;
+        pitch = Math.max(-1.45, Math.min(1.45, pitch));
         updateCamera();
         prevX = e.clientX; prevY = e.clientY;
       });
@@ -254,9 +256,27 @@
       const phiSlider = document.getElementById('phi');
       const segsSlider = document.getElementById('segs');
 
+      let animToken = 0;
+      function animatePath() {
+        const token = ++animToken;
+        const children = pathGroup.children.slice();
+        children.forEach(c => { c.visible = false; });
+        let i = 0;
+        function step() {
+          if (token !== animToken) return;
+          if (i < children.length) {
+            children[i].visible = true;
+            i++;
+            setTimeout(step, 180);
+          }
+        }
+        step();
+      }
+
       function update() {
         computePath(parseFloat(thetaSlider.value), parseFloat(phiSlider.value), parseInt(segsSlider.value));
         setStatus('Faces: ' + faceGroups.length + '  pairs: ' + pairs.length);
+        animatePath();
       }
       thetaSlider.addEventListener('input', update);
       phiSlider.addEventListener('input', update);
