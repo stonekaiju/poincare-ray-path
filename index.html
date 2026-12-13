@@ -31,7 +31,7 @@
     Single ray geodesic in the Poincaré homology sphere.<br>
     Dodecahedron with opposite faces identified by a 36° twist.<br>
     Segments are colored yellow→orange→red→dark blue by order and self-glow.<br>
-    Each segment is a thin triangular prism so the 36° twist is visible as a rotation of the cross-section.
+    Each segment is a thin triangular prism with edge lines so the 36° twist is visible.
     <strong>Controls:</strong> drag to orbit, sliders for direction and segments.
   </div>
   <div id="controls">
@@ -60,9 +60,9 @@
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
       document.body.appendChild(renderer.domElement);
 
-      scene.add(new THREE.AmbientLight(0x202030));
-      const dirLight = new THREE.DirectionalLight(0xffffff, 0.3);
-      dirLight.position.set(2, 3, 2);
+      scene.add(new THREE.AmbientLight(0x404060));
+      const dirLight = new THREE.DirectionalLight(0xffffff, 0.65);
+      dirLight.position.set(2, 4, 2);
       scene.add(dirLight);
 
       const dodecaGeo = new THREE.DodecahedronGeometry(1.8, 0);
@@ -149,11 +149,16 @@
         const mat = new THREE.MeshStandardMaterial({
           color: color,
           emissive: color,
-          emissiveIntensity: 1.5,
-          roughness: 0.15,
-          metalness: 0.0
+          emissiveIntensity: 0.9,
+          roughness: 0.4,
+          metalness: 0.05
         });
         const mesh = new THREE.Mesh(geo, mat);
+
+        const prismEdges = new THREE.EdgesGeometry(geo);
+        const edgeMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6 });
+        const edgeLines = new THREE.LineSegments(prismEdges, edgeMat);
+        mesh.add(edgeLines);
 
         const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
         mesh.quaternion.copy(quat);
