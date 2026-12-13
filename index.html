@@ -30,7 +30,7 @@
     <h1>Poincaré Ray Path</h1>
     Single ray geodesic in the Poincaré homology sphere.<br>
     Dodecahedron with opposite faces identified by a 36° twist.<br>
-    Segments are colored yellow→orange→red→dark blue by order.<br>
+    Segments are colored yellow→orange→red→dark blue by order and self-glow.<br>
     Each segment is a thin triangular prism so the 36° twist is visible as a rotation of the cross-section.
     <strong>Controls:</strong> drag to orbit, sliders for direction and segments.
   </div>
@@ -60,13 +60,10 @@
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
       document.body.appendChild(renderer.domElement);
 
-      scene.add(new THREE.AmbientLight(0x606080));
-      const dirLight = new THREE.DirectionalLight(0xffffff, 1.1);
-      dirLight.position.set(2, 4, 3);
+      scene.add(new THREE.AmbientLight(0x202030));
+      const dirLight = new THREE.DirectionalLight(0xffffff, 0.3);
+      dirLight.position.set(2, 3, 2);
       scene.add(dirLight);
-      const fillLight = new THREE.DirectionalLight(0xaaccff, 0.5);
-      fillLight.position.set(-2, -1, -2);
-      scene.add(fillLight);
 
       const dodecaGeo = new THREE.DodecahedronGeometry(1.8, 0);
       const edges = new THREE.EdgesGeometry(dodecaGeo);
@@ -149,7 +146,13 @@
 
         const geo = new THREE.CylinderGeometry(0.13, 0.13, len, 3, 1, false);
         geo.rotateX(Math.PI / 2);
-        const mat = new THREE.MeshStandardMaterial({ color: color, roughness: 0.35, metalness: 0.1 });
+        const mat = new THREE.MeshStandardMaterial({
+          color: color,
+          emissive: color,
+          emissiveIntensity: 1.5,
+          roughness: 0.15,
+          metalness: 0.0
+        });
         const mesh = new THREE.Mesh(geo, mat);
 
         const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
