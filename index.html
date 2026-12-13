@@ -60,10 +60,13 @@
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
       document.body.appendChild(renderer.domElement);
 
-      scene.add(new THREE.AmbientLight(0x404060));
-      const dirLight = new THREE.DirectionalLight(0xffffff, 0.7);
-      dirLight.position.set(2, 3, 2);
+      scene.add(new THREE.AmbientLight(0x606080));
+      const dirLight = new THREE.DirectionalLight(0xffffff, 1.1);
+      dirLight.position.set(2, 4, 3);
       scene.add(dirLight);
+      const fillLight = new THREE.DirectionalLight(0xaaccff, 0.5);
+      fillLight.position.set(-2, -1, -2);
+      scene.add(fillLight);
 
       const dodecaGeo = new THREE.DodecahedronGeometry(1.8, 0);
       const edges = new THREE.EdgesGeometry(dodecaGeo);
@@ -119,7 +122,6 @@
       scene.add(pathGroup);
       const bounceGroup = new THREE.Group();
       scene.add(bounceGroup);
-      const bounceMat = new THREE.MeshStandardMaterial({ color: 0xff8844 });
 
       function heatColor(t) {
         const colors = [
@@ -144,11 +146,10 @@
 
         let right = new THREE.Vector3().crossVectors(dir, side).normalize();
         if (right.lengthSq() < 1e-4) right = new THREE.Vector3(1, 0, 0);
-        const up = new THREE.Vector3().crossVectors(right, dir).normalize();
 
-        const geo = new THREE.CylinderGeometry(0.045, 0.045, len, 3, 1, false);
+        const geo = new THREE.CylinderGeometry(0.13, 0.13, len, 3, 1, false);
         geo.rotateX(Math.PI / 2);
-        const mat = new THREE.MeshStandardMaterial({ color: color, roughness: 0.4 });
+        const mat = new THREE.MeshStandardMaterial({ color: color, roughness: 0.35, metalness: 0.1 });
         const mesh = new THREE.Mesh(geo, mat);
 
         const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
@@ -200,10 +201,6 @@
 
           const color = heatColor(s / Math.max(1, maxSegs - 1));
           addTriangularSegment(segmentStart, hitPos, color, side);
-
-          const marker = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), bounceMat);
-          marker.position.copy(hitPos);
-          bounceGroup.add(marker);
 
           const pair = pairs.find(p => p[0] === hitFace || p[1] === hitFace);
           if (!pair) break;
