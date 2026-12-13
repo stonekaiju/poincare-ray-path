@@ -69,31 +69,35 @@
       const wire = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0xaaccff }));
       scene.add(wire);
 
-      const posAttr = dodecaGeo.attributes.position;
-      const index = dodecaGeo.index;
+      // Robust face extraction for DodecahedronGeometry
       const faceGroups = [];
+      const positions = dodecaGeo.attributes.position.array;
+      const indexArr = dodecaGeo.index ? dodecaGeo.index.array : null;
 
-      const processTri = (va, vb, vc) => {
+      const getVertex = (i) => new THREE.Vector3(positions[i*3], positions[i*3+1], positions[i*3+2]);
+
+      const triCount = indexArr ? indexArr.length / 3 : positions.length / 9;
+      for (let t = 0; t < triCount; t++) {
+        let ia, ib, ic;
+        if (indexArr) {
+          ia = indexArr[t*3]; ib = indexArr[t*3+1]; ic = indexArr[t*3+2];
+        } else {
+          ia = t*3; ib = t*3+1; ic = t*3+2;
+        }
+        const va = getVertex(ia), vb = getVertex(ib), vc = getVertex(ic);
         const n = new THREE.Vector3().crossVectors(vb.clone().sub(va), vc.clone().sub(va)).normalize();
+        if (n.lengthSq() < 1e-6) continue;
+
         let found = false;
         for (const g of faceGroups) {
-          if (g.normal.dot(n) > 0.999) {
+          if (g.normal.dot(n) > 0.995) {
             g.verts.push(va, vb, vc);
             found = true;
             break;
           }
         }
-        if (!found) faceGroups.push({ normal: n.clone(), verts: [va, vb, vc] });
-      };
-
-      if (index) {
-        for (let i = 0; i < index.count; i += 3) {
-          const a = index.getX(i), b = index.getX(i+1), c = index.getX(i+2);
-          processTri(
-            new THREE.Vector3().fromBufferAttribute(posAttr, a),
-            new THREE.Vector3().fromBufferAttribute(posAttr, b),
-            new THREE.Vector3().fromBufferAttribute(posAttr, c)
-          );
+        if (!found) {
+          faceGroups.push({ normal: n.clone(), verts: [va, vb, vc] });
         }
       }
 
@@ -109,7 +113,7 @@
         if (used.has(i)) continue;
         for (let j = i + 1; j < faceGroups.length; j++) {
           if (used.has(j)) continue;
-          if (faceGroups[i].normal.dot(faceGroups[j].normal) < -0.999) {
+          if (faceGroups[i].normal.dot(faceGroups[j].normal) < -0.995) {
             pairs.push([i, j]);
             used.add(i); used.add(j);
             break;
